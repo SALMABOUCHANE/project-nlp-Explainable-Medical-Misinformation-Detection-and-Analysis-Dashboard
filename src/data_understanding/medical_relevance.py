@@ -19,7 +19,24 @@ HEALTH_KEYWORDS = [
     "allergy", "allergies", "seizure", "seizures",
     "infectious", "clinical", "doctor", "clinical trial"
 ]
-
+HEALTH_KEYWORDS.extend([
+    "cancers",
+    "vitamin", "vitamins",
+    "deficiency", "deficiencies",
+    "scurvy",
+    "blood type", "blood types",
+    "blood group", "blood groups",
+    "flu", "fever", "asthma",
+    "stroke", "hypertension",
+    "immune system", "immunity",
+    "side effects",
+    "cholesterol", "blood sugar",
+    "body temperature", "dehydration",
+    "tooth decay", "cavities", "dental",
+    "human aging", "human ageing",
+    "anti-aging", "anti-ageing",
+    "herbal remedy", "herbal treatment"
+])
 
 
 def is_health_related(text):
