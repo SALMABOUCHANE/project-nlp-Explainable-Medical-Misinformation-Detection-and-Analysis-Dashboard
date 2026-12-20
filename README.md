@@ -286,9 +286,11 @@ project-nlp/
 └── README.md
 ```
 
-The `bert_weighted_model` directory is required for
-local inference but is excluded from the GitHub
-repository because of its large size.
+The `bert_weighted_model` directory contains the
+trained BERT model, tokenizer and configuration files.
+
+The large model weights are managed using Git LFS
+(Git Large File Storage).
 
 
 
@@ -326,22 +328,37 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Prepare the trained BERT model
 
-The trained BERT model must be available in:
+### 4. Download the trained BERT model
+
+The trained BERT model weights are stored in the
+GitHub repository using Git Large File Storage (Git LFS).
+
+Make sure Git LFS is installed on your system.
+
+From the project root directory, run:
+
+```bash
+git lfs install
+git lfs pull
+```
+
+The trained model and tokenizer files are located in:
 
 ```text
 models/bert_weighted_model/
+├── config.json
+├── model.safetensors
+├── tokenizer.json
+└── tokenizer_config.json
 ```
 
-The directory must contain the saved model,
-tokenizer and configuration files.
+The model weights require approximately 418 MiB
+of storage.
 
-The model is not included in the GitHub repository
-because of its large size.
+No additional model training is required to run
+the application.
 
-The trained model files must be obtained separately
-before running the application.
 
 ### 5. Start the FastAPI backend
 
@@ -414,6 +431,8 @@ Both services must be running simultaneously.
 - Uvicorn
 - Streamlit
 - NLP and Machine Learning
+- Git and GitHub
+- Git Large File Storage (Git LFS)
 
 ## Author
 
