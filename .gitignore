@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+health_fact_data/
+models/bert_weighted_model/

@@ -277,3 +277,39 @@ print(
         (comparison["health_relevance"] != comparison["auto_health"])
     ][["claim", "health_relevance", "auto_health"]].to_string(index=False)
 )
+# 1. Accuracy
+print("Accuracy:", accuracy_score(y_true, y_pred))
+
+# 2. Classification Report
+print("\nClassification Report:")
+print(classification_report(
+    y_true,
+    y_pred,
+    labels=["health", "non_health"],
+    zero_division=0
+))
+
+# 3. Confusion Matrix
+print("\nConfusion Matrix:")
+print(confusion_matrix(
+    y_true,
+    y_pred,
+    labels=["health", "non_health"]
+))
+
+# 4. Disagreements
+print("\nDisagreements:")
+print(
+    comparison[
+        (comparison["health_relevance"] != "unclear") &
+        (comparison["health_relevance"] != comparison["auto_health"])
+    ][["claim", "health_relevance", "auto_health"]]
+    .to_string(index=False)
+)
+for name, df in [
+    ("Train", train_df),
+    ("Validation", valid_df),
+    ("Test", test_df)
+]:
+    print(f"\n{name}")
+    print(df["label"].value_counts().sort_index())

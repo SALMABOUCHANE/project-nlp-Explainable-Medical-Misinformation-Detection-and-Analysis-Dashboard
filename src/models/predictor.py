@@ -1,13 +1,13 @@
 
-"""Load the saved model once and predict the veracity class of a claim."""
+"""Load the saved BERT model once and predict the veracity class of a claim."""
 
 import json
-import re
 from pathlib import Path
 
-import joblib
+import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-from ..preprocessing.text_cleaning import preprocess
+from src.models.medical_relevance import check_medical_relevance
 
 
 # ==================================================
@@ -16,51 +16,28 @@ from ..preprocessing.text_cleaning import preprocess
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
 
+MODEL_DIR = MODELS_DIR / "bert_weighted_model"
+
 MAX_CHARS = 5000
+MAX_LENGTH = 128
 
-
-# ==================================================
-# 2. Medical keyword validation
-# ==================================================
-
-MEDICAL_KEYWORDS = {
-    "health", "medical", "medicine", "disease", "illness",
-    "symptom", "treatment", "therapy", "drug", "medication",
-    "vaccine", "vaccination", "virus", "viral", "infection",
-    "bacteria", "antibiotic", "cancer", "tumor", "tumour",
-    "heart", "lung", "blood", "brain", "immune", "immunity",
-    "diabetes", "obesity", "smoking", "pregnancy", "pregnant",
-    "nutrition", "vitamin", "protein", "cholesterol",
-    "blood pressure", "covid", "coronavirus", "flu",
-    "exercise", "antidepressant", "alzheimer", "stroke"
-}
-
-
-def is_health_related(text: str) -> bool:
-    """Check whether the text contains at least one medical keyword."""
-
-    text = text.lower()
-
-    for keyword in MEDICAL_KEYWORDS:
-        pattern = r"\b" + re.escape(keyword) + r"\b"
-
-        if re.search(pattern, text):
-            return True
-
-    return False
-
-
-# ==================================================
-# 3. Load saved model components once
-# ==================================================
-
-vectorizer = joblib.load(
-    MODELS_DIR / "tfidf_vectorizer.pkl"
+DEVICE = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
 )
 
-model = joblib.load(
-    MODELS_DIR / "best_logistic_regression.pkl"
+
+# ==================================================
+# 2. Load BERT components once
+# ==================================================
+
+tokenizer = AutoTokenizer.from_pretrained(str(MODEL_DIR))
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    str(MODEL_DIR)
 )
+
+model.to(DEVICE)
+model.eval()
 
 labels = json.loads(
     (MODELS_DIR / "label_mapping.json").read_text(
@@ -70,17 +47,17 @@ labels = json.loads(
 
 
 # ==================================================
-# 4. Prediction function
+# 3. Prediction function
 # ==================================================
 
 def predict(claim: str, top_n: int = 5) -> dict:
     """
-    Predict the veracity class of a medical claim.
+    Predict the veracity class of a medical or health claim.
 
     Returns:
         - Predicted label
         - Class probabilities
-        - Top words contributing to the predicted class
+        - Empty top_words list (not available with this model)
     """
 
     # 1. Input validation
@@ -95,94 +72,53 @@ def predict(claim: str, top_n: int = 5) -> dict:
 
     # 2. Medical relevance validation
 
-    if not is_health_related(claim):
-        raise ValueError(
-            "This text does not appear to be a medical "
-            "or health-related claim. "
-            "Please enter a health-related claim."
-        )
+    relevance = check_medical_relevance(claim)
 
-    # 3. Text preprocessing
+    if not relevance["is_health_related"]:
+        raise ValueError(relevance["message"])
 
-    cleaned_text = preprocess(claim)
+    # 3. Tokenization
 
-    if not cleaned_text or not cleaned_text.strip():
-        raise ValueError(
-            "No valid text remains after preprocessing."
-        )
-
-    # 4. TF-IDF transformation
-
-    features = vectorizer.transform([cleaned_text])
-
-    if features.nnz == 0:
-        raise ValueError(
-            "No known words. Please enter an English claim."
-        )
-
-    # 5. Prediction
-
-    probabilities = model.predict_proba(features)[0]
-
-    best = probabilities.argmax()
-
-    predicted_class = model.classes_[best]
-
-    # 6. Class probabilities
-
-    class_probabilities = {
-        labels[str(class_id)]: round(float(probability), 4)
-        for class_id, probability in zip(
-            model.classes_, probabilities
-        )
-    }
-
-    # 7. Explainability: word contributions
-
-    words = vectorizer.get_feature_names_out()
-
-    class_coef = model.coef_[best]
-
-    contributions = []
-
-    for index, value in zip(
-        features.indices,
-        features.data
-    ):
-
-        contribution = float(
-            value * class_coef[index]
-        )
-
-        contributions.append({
-            "word": str(words[index]),
-            "contribution": contribution
-        })
-
-    # Sort by contribution
-
-    contributions.sort(
-        key=lambda item: item["contribution"],
-        reverse=True
+    inputs = tokenizer(
+        claim,
+        return_tensors="pt",
+        truncation=True,
+        padding=True,
+        max_length=MAX_LENGTH
     )
 
-    # Keep only positive contributions
+    inputs = {
+        key: value.to(DEVICE)
+        for key, value in inputs.items()
+    }
 
-    top_words = [
-        {
-            "word": item["word"],
-            "contribution": round(
-                item["contribution"], 4
-            )
-        }
-        for item in contributions
-        if item["contribution"] > 0
-    ][:top_n]
+    # 4. Prediction
 
-    # 8. Return results
+    with torch.no_grad():
+        outputs = model(**inputs)
+
+        probabilities = torch.softmax(
+            outputs.logits,
+            dim=-1
+        )[0]
+
+    predicted_class = int(
+        torch.argmax(probabilities).item()
+    )
+
+    # 5. Class probabilities
+
+    class_probabilities = {
+        labels[str(class_id)]: round(
+            float(probabilities[class_id].item()), 4
+        )
+        for class_id in range(len(probabilities))
+    }
+
+    # 6. Return results
 
     return {
         "label": labels[str(predicted_class)],
         "probabilities": class_probabilities,
-        "top_words": top_words
+        "top_words": []
     }
