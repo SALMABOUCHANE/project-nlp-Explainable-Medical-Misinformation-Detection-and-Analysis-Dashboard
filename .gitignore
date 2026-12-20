@@ -3,4 +3,4 @@ __pycache__/
 venv/
 .venv/
 health_fact_data/
-models/bert_weighted_model/
+models/bert_weighted_model/training_args.bin
