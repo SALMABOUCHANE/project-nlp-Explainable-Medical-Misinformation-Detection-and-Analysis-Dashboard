@@ -2,7 +2,10 @@
 
 ## Project Overview
 
-This project aims to develop an NLP-based system for detecting and analyzing medical misinformation.
+The project combines Natural Language Processing (NLP),
+Machine Learning, and Deep Learning for medical claim
+classification, with Explainable AI as an additional
+development objective.
 
 The system classifies medical claims into four categories:
 
@@ -26,8 +29,12 @@ The project combines Natural Language Processing (NLP), Machine Learning, Deep L
 
 ## Dataset
 
-The project uses a medical fact-checking dataset containing labeled health-related claims.
+The project uses the Health Fact (PUBHEALTH) dataset,
+available on Hugging Face, containing labeled claims
+related to health, medicine, and other topics.
 
+Dataset source:
+https://huggingface.co/datasets/ImperialCollegeLondon/health_fact
 | Dataset | Number of samples |
 |---|---:|
 | Training | 9,804 |
@@ -72,46 +79,116 @@ The raw dataset is not necessarily included in this repository. Users must obtai
 - Linear Support Vector Machine (SVM)
 - Multi-Layer Perceptron (MLP) using BERT embeddings
 
+
 ### 4. Model Selection
 
-Balanced Logistic Regression with TF-IDF was selected based on its Macro F1-score on the validation set.
+Several machine learning and Transformer-based models
+were evaluated during the project.
 
-Parameters:
-- `class_weight="balanced"`
-- `C=1.0`
-- `max_iter=1000`
+Balanced Logistic Regression with TF-IDF was initially
+selected as the baseline model.
 
-### 5. Final Evaluation
+Additional experiments were conducted using:
 
-| Metric | Result |
-|---|---:|
-| Accuracy | 57.91% |
-| Macro F1-score | 46.23% |
+- T5-small fine-tuning
+- BERT fine-tuning
+- BERT fine-tuning with class weights
 
-The model performed best on the True class, while Mixture and Unproven remained challenging classes.
+The final deployed model is BERT with class weights
+because it achieved the highest Macro F1-score among
+the evaluated models.
 
-These results represent the current experimental baseline and indicate opportunities for further improvement.
+Class weighting was used to reduce the impact of class
+imbalance during training.
+
+### 5. Model Evaluation
+
+| Model | Accuracy | Macro F1-score |
+|---|---:|---:|
+| Balanced Logistic Regression + TF-IDF | 57.91% | 46.23% |
+| T5-small | 65.13% | 45.09% |
+| BERT Fine-tuning | 64.88% | 47.44% |
+| BERT + Class Weights | 61.64% | 52.54% |
+
+T5-small achieved the highest accuracy, while BERT with
+class weights achieved the highest Macro F1-score.
+
+The weighted BERT model improved performance on
+minority classes, particularly Mixture and Unproven.
+
+These results evaluate the classification models on
+the test set, not the complete application pipeline.
+The test set was also used for experimental model
+comparison, which limits its independence.
+
 
 ## Explainability
 
-The dashboard provides:
+The initial Logistic Regression model provided
+feature-based explanations using TF-IDF values
+and model coefficients.
+
+The current fine-tuned BERT model provides:
 
 - Predicted class.
-- Class probability scores.
-- Important words contributing to the Logistic Regression prediction.
+- Probabilities of all four classes.
+- Highest predicted class probability.
+- General model interpretation.
+- A disclaimer about automated predictions.
 
-Word contributions are calculated using TF-IDF feature values and model coefficients. They explain aspects of the model's decision, not the medical validity of a claim.
+Claim-specific and token-level explanations are
+not currently implemented in the BERT model.
+
+Future improvements will investigate explainability
+techniques such as SHAP, LIME, and Integrated Gradients.
+
+Model probabilities should not be interpreted as
+verified medical facts.
+
+
+## Medical Relevance Detection
+
+Before classification, the system checks whether
+the submitted claim is related to health or medicine.
+
+The current implementation uses:
+
+- Medical and health-related keywords.
+- Text normalization.
+- Regular expressions (Regex).
+- Whole-word keyword matching.
+
+The relevance detection component is implemented in:
+
+- `src/data_understanding/medical_relevance.py`
+- `src/models/medical_relevance.py`
+
+If a claim is identified as non-medical, it is rejected
+before BERT inference.
+
+This component helps restrict the application to its
+intended medical and health domain.
+
+However, keyword-based detection may reject relevant
+claims without explicit medical keywords or accept
+irrelevant claims containing medical terminology.
+
+Future work will investigate semantic medical
+relevance classification.
+
+
 
 ## Backend API – FastAPI
 
-The project uses FastAPI to expose the trained NLP prediction pipeline through a REST API.
+The application uses FastAPI to expose the trained
+BERT classification pipeline through a REST API.
 
-The API provides the following endpoints:
+### API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Checks whether the API is running. |
-| POST | `/predict` | Receives a medical claim and returns prediction results. |
+| GET | `/health` | Checks whether the API is running |
+| POST | `/predict` | Validates and classifies a medical claim |
 
 ### Prediction Request
 
@@ -119,7 +196,7 @@ The `/predict` endpoint accepts a JSON request:
 
 ```json
 {
-    "claim": "Smoking increases the risk of lung cancer."
+  "claim": "Vaccines help protect people from infectious diseases."
 }
 ```
 
@@ -127,31 +204,41 @@ The `/predict` endpoint accepts a JSON request:
 
 The API returns:
 
-- Predicted class.
-- Probability scores for all four classes.
-- Positive word contributions.
-- A disclaimer about automated predictions.
+- `label`: Predicted classification.
+- `probabilities`: Probabilities of all four classes.
+- `top_words`: Empty list in the current BERT implementation.
+- `disclaimer`: Warning about automated predictions.
+
+### Input Validation
+
+The API returns HTTP 400 when the submitted claim:
+
+- Is empty or contains only whitespace.
+- Exceeds 5000 characters.
+- Is identified as outside the medical domain.
+
+Invalid request structures are handled separately
+by FastAPI request validation.
 
 ### Running the API
 
 From the project root directory:
 
 ```bash
-uvicorn api.main:app --reload --port 8000
+python -m uvicorn api.main:app --reload --port 8000
 ```
 
-The API will be available at:
-
-`http://127.0.0.1:8000`
+API URL: http://127.0.0.1:8000
 
 Interactive API documentation:
+http://127.0.0.1:8000/docs
 
-`http://127.0.0.1:8000/docs`
+
 
 ## Project Structure
 
 ```text
-project-nlp-Explainable-Medical-Misinformation-Detection-and-Analysis-Dashboard/
+project-nlp/
 │
 ├── api/
 │   └── main.py
@@ -166,28 +253,44 @@ project-nlp-Explainable-Medical-Misinformation-Detection-and-Analysis-Dashboard/
 ├── models/
 │   ├── best_logistic_regression.pkl
 │   ├── tfidf_vectorizer.pkl
-│   └── label_mapping.json
+│   ├── label_mapping.json
+│   └── bert_weighted_model/  # Required locally
 │
 ├── notebooks/
 │   ├── 01_data_understanding.ipynb
 │   ├── 02_data_preparation.ipynb
 │   ├── 03_Feature_Representation.ipynb
-│   └── 04_NLP Modeling_Evaluation.ipynb
+│   ├── 04_NLP Modeling_Evaluation.ipynb
+│   └── test.ipynb
 │
 ├── reports/
 │
 ├── src/
-│   ├── dashboard/
-│   │   └── streamlit_app.py
+│   ├── data_understanding/
+│   │   ├── download_data.py
+│   │   └── medical_relevance.py
+│   ├── preprocessing/
 │   ├── features/
 │   ├── models/
+│   │   ├── medical_relevance.py
 │   │   └── predictor.py
-│   └── preprocessing/
-│       └── text_cleaning.py
+│   └── dashboard/
+│       └── streamlit_app.py
 │
+├── health_relevance_review.csv
+├── medical_claim_classification_flow.png
+├── test_bert.py
+├── test_prediction.py
 ├── requirements.txt
+├── .gitignore
 └── README.md
 ```
+
+The `bert_weighted_model` directory is required for
+local inference but is excluded from the GitHub
+repository because of its large size.
+
+
 
 ## Installation and Execution
 
@@ -205,10 +308,16 @@ cd project-nlp-Explainable-Medical-Misinformation-Detection-and-Analysis-Dashboa
 python -m venv venv
 ```
 
-Activate it on Windows:
+Activate the virtual environment on Windows PowerShell:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+On Linux or macOS:
 
 ```bash
-venv\Scripts\activate
+source venv/bin/activate
 ```
 
 ### 3. Install dependencies
@@ -217,46 +326,81 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 4. Run the Application
+### 4. Prepare the trained BERT model
 
-The application requires two services running simultaneously.
+The trained BERT model must be available in:
 
-**Terminal 1 – FastAPI backend:**
-
-```bash
-uvicorn api.main:app --reload --port 8000
+```text
+models/bert_weighted_model/
 ```
 
-**Terminal 2 – Streamlit dashboard:**
+The directory must contain the saved model,
+tokenizer and configuration files.
+
+The model is not included in the GitHub repository
+because of its large size.
+
+The trained model files must be obtained separately
+before running the application.
+
+### 5. Start the FastAPI backend
+
+Open the first terminal:
 
 ```bash
-streamlit run src/dashboard/streamlit_app.py
+python -m uvicorn api.main:app --reload --port 8000
 ```
 
-The dashboard will be available at:
+Backend URL:
+http://127.0.0.1:8000
 
-`http://localhost:8501`
+### 6. Start the Streamlit dashboard
 
-The FastAPI backend will be available at:
+Open a second terminal and activate the same virtual
+environment.
 
-`http://127.0.0.1:8000`
+```bash
+python -m streamlit run src/dashboard/streamlit_app.py
+```
 
-To explore and test the API endpoints, visit:
+Dashboard URL:
+http://localhost:8501
 
-`http://127.0.0.1:8000/docs`
+Both services must be running simultaneously.
+
 
 ## Current Limitations and Future Work
 
-The current model has limitations, particularly in distinguishing Mixture and Unproven claims.
+### Current Limitations
 
-Future improvements may include:
+- The dataset contains imbalanced classes.
+- Classification performance remains limited for
+  Mixture and Unproven claims.
+- Medical relevance detection relies on keywords
+  rather than semantic understanding.
+- Token-level explanations are not yet implemented
+  for the final BERT model.
+- Softmax probabilities are not calibrated.
+- The system does not verify claims against external
+  medical evidence.
+- The test set was used for experimental model
+  comparison, limiting its independence.
 
-- Improving preprocessing and feature representation.
-- Investigating class imbalance and classification errors.
-- Exploring alternative classification models.
-- Fine-tuning Transformer-based models.
-- Improving explainability and evaluation.
-- Evaluating the system on additional medical claims.
+### Future Work
+
+- Improve dataset quality and medical relevance.
+- Evaluate medical relevance detection using a larger
+  manually annotated dataset.
+- Investigate additional class imbalance strategies.
+- Perform detailed classification error analysis.
+- Integrate explainability techniques such as SHAP,
+  LIME or Integrated Gradients.
+- Explore Information Retrieval and Retrieval-Augmented
+  Generation (RAG) for evidence-based verification.
+- Evaluate the complete application pipeline on an
+  independent test set.
+- Improve deployment and model reproducibility.
+
 
 ## Technologies Used
 
